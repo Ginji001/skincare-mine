@@ -42,7 +42,7 @@ header.top h1{font-size:15px;font-weight:700;margin:0;color:var(--sub)}
 .datenav button{border:1px solid var(--line);background:var(--card);border-radius:999px;width:32px;height:32px}
 .datenav .today{width:auto;padding:0 10px;font-size:13px}
 .seg{display:inline-flex;background:var(--tint);border-radius:999px;padding:3px;margin-top:6px}
-.seg button{border:0;background:none;padding:7px 18px;border-radius:999px;font-weight:700;color:var(--sub)}
+.seg button{border:0;background:none;padding:7px 14px;white-space:nowrap;border-radius:999px;font-weight:700;color:var(--sub)}
 .seg button[aria-pressed="true"]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(20,40,70,.15)}
 /* chips */
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
@@ -226,9 +226,9 @@ const LS='skincare-mine-note-v1';const LS_OLD='skincare-mine-v1';
 const DK=['sun','mon','tue','wed','thu','fri','sat'];
 const DJ=['日','月','火','水','木','金','土'];
 const ORDER=[1,2,3,4,5,6,0];
-const PJ={am:'朝',pm:'夜',jk:'実家'};
+const PJ={am:'朝',pm:'寝る前',jk:'風呂上がり'};
 const PP=['am','pm','jk'];
-function rk(period,dk){return period==='jk'?'all':dk}
+function rk(period,dk){const j=S.routines.jk;return(period==='jk'&&j&&j.all&&j.all.length&&!j.mon)?'all':dk}
 const CATS=['クレンジング・洗顔','化粧水','美容液','マスク','乳液・クリーム','日焼け止め','医薬品・処方薬','その他'];
 const TAGS={retinoid:'ビタミンA系',acid:'酸（AHA/BHA/PHA）',bpo:'過酸化ベンゾイル',vitc:'ビタミンC',niacinamide:'ナイアシンアミド',fragrance:'香料・精油',exfoliant:'スクラブ・ピーリング'};
 const KW={
@@ -240,12 +240,13 @@ const KW={
   fragrance:['香料','リナロール','リモネン','シトロネロール','ゲラニオール','オイゲノール','ラベンダー油','fragrance','parfum','linalool','limonene'],
   exfoliant:['スクラブ','ピーリング','パパイン','プロテアーゼ'],
 };
-function blank(){return{ver:1,products:{},routines:{am:{},pm:{},jk:{all:[]}},flags:{},log:{},memo:{},started:false}}
+function blank(){return{ver:1,products:{},routines:{am:{},pm:{},jk:{}},flags:{},log:{},memo:{},started:false}}
 function load(){try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.products)return s}catch(e){}
   try{const o=JSON.parse(localStorage.getItem(LS_OLD));if(o&&o.data&&o.data.products){const n=convertMine(o.data,o);try{localStorage.setItem(LS,JSON.stringify(n))}catch(e){}return n}}catch(e){}
   return blank()}
 /* 旧・個人用アプリのデータを変換 */
 function isMine(o){const d=o&&(o.data&&o.data.products?o.data:o);return!!(d&&d.products&&(d.slots||Object.values(d.products).some(p=>p&&p.short!==undefined)))}
+function J0(d){return!((d.routines||{}).jk)}
 function convertMine(d,st){
   const CM={'洗顔':'クレンジング・洗顔','UV':'日焼け止め','処方薬':'医薬品・処方薬'},TM={scrub:'exfoliant'};
   const n=blank();n.started=true;
@@ -254,19 +255,20 @@ function convertMine(d,st){
     const mt=[...new Set((p.tags||[]).map(t=>TM[t]||t).filter(t=>t in TAGS&&!at.includes(t)))];
     n.products[id]={name:p.name,cat:CATS.includes(cat)?cat:'その他',ing,memo:[p.desc,p.use&&p.use!=='休止中'?'使い方：'+p.use:''].filter(Boolean).join('\n'),official:p.official||'',officialUrl:p.officialUrl||'',tags:at,manualTags:mt,sensitive:(p.irritRank||0)>0,status:p.status==='paused'?'paused':p.status==='removed'?'ended':'active',used:true};}
   const pick=k=>{const sl=(d.slots||{})[k];if(!sl)return[];const df=(sl.auto||[]).find(a=>a[0]==='default');return(sl.variants.find(x=>x.id===(df?df[1]:''))||sl.variants[0]).items};
-  for(const pp of['am','pm'])for(const dk of DK){const out=[];
+  for(const pp of PP){if(!((d.routines||{})[pp]))continue;for(const dk of DK){const out=[];
     for(const s0 of(((d.routines||{})[pp]||{})[dk]||[]))for(const it of(s0.slot?pick(s0.slot):[s0])){
-      if(it.p){if(n.products[it.p])out.push({id:uid(),p:it.p,...(it.note?{note:it.note}:{})})}
+      if(it.p){if(n.products[it.p])out.push({id:uid(),p:it.p,...(it.note?{note:it.note}:{}),...(it.optional?{opt:true}:{})})}
       else if(it.label)out.push({id:uid(),label:it.label,...(it.timer?{timer:true}:{})})}
-    n.routines[pp][dk]=out}
-  if(d.jikka){const out=[],J=d.jikka;
+    (n.routines[pp]??={})[dk]=out}}
+  if(d.jikka&&J0(d)){const out=[],J=d.jikka;
     for(const it of J.steps||[]){
       if(it.slot){const sl=(J.slots||{})[it.slot]||(J.slot&&it.slot==='jikkaSerum'?J.slot:null)||(d.slots||{})[it.slot];if(!sl)continue;
         const m=new Map();for(const v of sl.variants||[])for(const x of v.items||[]){if(!n.products[x.p])continue;if(!m.has(x.p))m.set(x.p,[]);m.get(x.p).push(v.label+(x.note?'（'+x.note+'）':''))}
         for(const[p,l]of m)out.push({id:uid(),p,opt:true,note:(sl.label||'選ぶ')+'：'+l.join('／')})}
       else if(it.p){if(n.products[it.p])out.push({id:uid(),p:it.p,...(it.note?{note:it.note}:{})})}
       else if(it.label)out.push({id:uid(),label:it.label,...(it.timer?{timer:true}:{})})}
-    n.routines.jk={all:out};if(J.note)n.jkNote=J.note}
+    n.routines.jk={all:out}}
+  if(d.jikka&&d.jikka.note)n.jkNote=d.jikka.note;
   if(st&&st.memo)n.memo={...st.memo};
   return n;
 }
@@ -340,13 +342,13 @@ function today(){
   const req=r.steps.filter(s=>s.state==='normal'),got=req.filter(s=>done.has(s.key)).length;
   let h='<section class="hero"><div class="dow" aria-hidden="true">'+DJ[parse(date).getDay()]+'</div>'+
     '<div class="datenav"><button data-act="day" data-n="-1" aria-label="前の日">‹</button><span>'+fmtDate(date)+'（'+DJ[parse(date).getDay()]+'）</span><button data-act="day" data-n="1" aria-label="次の日">›</button>'+(date===todayKey()?'':'<button class="today" data-act="day" data-n="0">今日</button>')+'</div>'+
-    '<div><div class="seg" role="group" aria-label="朝夜"><button data-act="mode" data-m="am" aria-pressed="'+(period==='am')+'">朝</button><button data-act="mode" data-m="pm" aria-pressed="'+(period==='pm')+'">夜</button><button data-act="mode" data-m="jk" aria-pressed="'+(period==='jk')+'">実家</button></div></div></section>';
+    '<div><div class="seg" role="group" aria-label="朝夜"><button data-act="mode" data-m="am" aria-pressed="'+(period==='am')+'">朝</button><button data-act="mode" data-m="jk" aria-pressed="'+(period==='jk')+'">風呂上がり</button><button data-act="mode" data-m="pm" aria-pressed="'+(period==='pm')+'">寝る前</button></div></div></section>';
   if(!syncOn())h+='<div class="note">このブラウザは自動更新が未設定のため、スマホと内容が違う場合があります。iCloud Drive の「スキンケア管理」フォルダにある「自動更新の設定（初回だけ）.html」を、このブラウザで開くと同期されます。</div>';
   h+='<div class="chips"><button class="chip" data-act="sens" aria-pressed="'+r.sens+'">肌が敏感な日<small>この日だけ</small></button></div>';
   if(r.sens)h+='<div class="sub">「刺激が強め」にした製品を休む候補として表示しています。</div>';
-  if(period==='jk'&&S.jkNote)h+='<div class="sub">実家・風呂上がりの手順（曜日に関係なく同じ）。'+esc(S.jkNote)+'</div>';
-  h+='<div class="progress"><h2>'+(period==='jk'?'実家・風呂上がり':PJ[period])+'のケア</h2><span>'+got+' / '+req.length+'</span></div><div class="bar"><i style="width:'+(req.length?got/req.length*100:0)+'%"></i></div>';
-  if(!r.steps.length)h+='<div class="card"><h3>'+(period==='jk'?'実家・風呂上がり':DJ[parse(date).getDay()]+'曜日の'+PJ[period])+'はまだ空です</h3><div class="sub">ルーティンのタブで手順を追加します。</div><div class="row"><button class="btn primary" data-act="goedit">この曜日の'+PJ[period]+'を作る</button></div></div>';
+  if(period==='jk'&&S.jkNote)h+='<div class="sub">'+esc(S.jkNote)+'</div>';
+  h+='<div class="progress"><h2>'+PJ[period]+'のケア</h2><span>'+got+' / '+req.length+'</span></div><div class="bar"><i style="width:'+(req.length?got/req.length*100:0)+'%"></i></div>';
+  if(!r.steps.length)h+='<div class="card"><h3>'+DJ[parse(date).getDay()]+'曜日の'+PJ[period]+'はまだ空です</h3><div class="sub">ルーティンのタブで手順を追加します。</div><div class="row"><button class="btn primary" data-act="goedit">この曜日の'+PJ[period]+'を作る</button></div></div>';
   else{
     h+='<ol class="steps">'+r.steps.map((s,i)=>{const d=done.has(s.key);return'<li class="'+(d?'done':'')+'"><button class="chk" data-act="check" data-key="'+esc(s.key)+'" aria-label="'+esc(s.label)+'を完了">'+(d?'✓':i+1)+'</button><div class="st"><div class="nm">'+esc(s.label)+'</div>'+(s.sub?'<div class="sub">'+esc(s.sub)+'</div>':'')+s.tags.map(t=>'<span class="tag'+(t[1]?' w':'')+'">'+esc(t[0])+'</span>').join('')+
       (s.timer?'<div class="timer"><button data-act="timer" data-key="'+esc(s.key)+'">'+(timers[s.key]?.run?'止める':'待ち時間を計る')+'</button><output id="t-'+esc(s.key)+'">0:00</output></div>':'')+'</div></li>'}).join('')+'</ol>';
@@ -369,20 +371,20 @@ function welcome(hasData){
 }
 function week(){
   const dk=view.wday,period=view.wmode,steps=stepsFor(period,dk);
-  const jk=period==='jk';let h='<h2 style="margin:8px 0 2px">ルーティン</h2>'+(jk?'':'<div class="week">'+ORDER.map(i=>'<button data-act="wday" data-d="'+DK[i]+'" aria-pressed="'+(DK[i]===dk)+'">'+DJ[i]+'</button>').join('')+'</div>');
-  h+='<div class="seg" role="group" aria-label="朝夜"><button data-act="wmode" data-m="am" aria-pressed="'+(period==='am')+'">朝</button><button data-act="wmode" data-m="pm" aria-pressed="'+(period==='pm')+'">夜</button><button data-act="wmode" data-m="jk" aria-pressed="'+jk+'">実家</button></div>';
-  if(jk&&S.jkNote)h+='<div class="sub" style="margin:6px 0">'+esc(S.jkNote)+'</div>';
-  h+='<div class="progress"><h2>'+(jk?'実家・風呂上がり（毎回同じ）':DJ[DK.indexOf(dk)]+'曜日の'+PJ[period])+'</h2><span>'+steps.length+'手順</span></div>';
+  const jk=period==='jk'&&rk('jk')==='all';let h='<h2 style="margin:8px 0 2px">ルーティン</h2>'+(jk?'':'<div class="week">'+ORDER.map(i=>'<button data-act="wday" data-d="'+DK[i]+'" aria-pressed="'+(DK[i]===dk)+'">'+DJ[i]+'</button>').join('')+'</div>');
+  h+='<div class="seg" role="group" aria-label="朝夜"><button data-act="wmode" data-m="am" aria-pressed="'+(period==='am')+'">朝</button><button data-act="wmode" data-m="jk" aria-pressed="'+(period==='jk')+'">風呂上がり</button><button data-act="wmode" data-m="pm" aria-pressed="'+(period==='pm')+'">寝る前</button></div>';
+  if(period==='jk'&&S.jkNote)h+='<div class="sub" style="margin:6px 0">'+esc(S.jkNote)+'</div>';
+  h+='<div class="progress"><h2>'+(jk?'風呂上がり（毎日同じ）':DJ[DK.indexOf(dk)]+'曜日の'+PJ[period])+'</h2><span>'+steps.length+'手順</span></div>';
   h+='<ol class="steps">'+steps.map((st,i)=>{const p=st.p&&S.products[st.p];const label=st.p?(p?p.name:'（削除された製品）'):st.label;
     const sub=st.p?(p&&p.status==='paused'?'休止中（今日の画面には出ません）':(st.note||'')):(st.timer?'待ち時間を計れる手順':'メモの手順');
     return'<li><span class="chk">'+(i+1)+'</span><div class="st"><div class="nm">'+esc(label)+'</div>'+(sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div><div class="ed"><button data-act="mv" data-i="'+i+'" data-d="-1" aria-label="上へ" '+(i===0?'disabled':'')+'>↑</button><button data-act="mv" data-i="'+i+'" data-d="1" aria-label="下へ" '+(i===steps.length-1?'disabled':'')+'>↓</button><button data-act="rm" data-i="'+i+'" aria-label="削除">×</button></div></li>'}).join('')+'</ol>';
   if(!steps.length)h+='<div class="sub" style="margin:6px 0">まだ手順がありません。</div>';
   h+='<div class="row"><button class="btn primary" data-act="addstep">手順を追加</button>'+(jk?'':'<button class="btn" data-act="copy">この'+PJ[period]+'を他の曜日にコピー</button>')+'</div>';
   h+=warnHtml(routineWarnings(steps,period));
-  h+='<div class="card" style="margin-top:14px"><h3>1週間の一覧</h3><table><tr><th>曜日</th><th>朝</th><th>夜</th></tr>'+ORDER.map(i=>'<tr><td>'+DJ[i]+'</td>'+['am','pm'].map(pp=>'<td>'+stepsFor(pp,DK[i]).length+'手順'+(routineWarnings(stepsFor(pp,DK[i]),pp).some(w=>w[0]==='w')?' <span class="tag w">注意</span>':'')+'</td>').join('')+'</tr>').join('')+'</table></div>';
+  h+='<div class="card" style="margin-top:14px"><h3>1週間の一覧</h3><table><tr><th>曜日</th><th>朝</th><th>風呂上がり</th><th>寝る前</th></tr>'+ORDER.map(i=>'<tr><td>'+DJ[i]+'</td>'+['am','jk','pm'].map(pp=>'<td>'+stepsFor(pp,DK[i]).length+'手順'+(routineWarnings(stepsFor(pp,DK[i]),pp).some(w=>w[0]==='w')?' <span class="tag w">注意</span>':'')+'</td>').join('')+'</tr>').join('')+'</table></div>';
   return h;
 }
-function usedIn(id){const r=[];for(const pp of['am','pm'])for(const i of ORDER)if(stepsFor(pp,DK[i]).some(s=>s.p===id))r.push(DJ[i]+PJ[pp]);if(stepsFor('jk').some(s=>s.p===id))r.push('実家');return r}
+function usedIn(id){const r=[];for(const pp of['am','pm'])for(const i of ORDER)if(stepsFor(pp,DK[i]).some(s=>s.p===id))r.push(DJ[i]+PJ[pp]);if(rk('jk')==='all'){if(stepsFor('jk').some(s=>s.p===id))r.push('風呂上がり')}else for(const i of ORDER)if(stepsFor('jk',DK[i]).some(s=>s.p===id))r.push(DJ[i]+'風呂上がり');return r}
 function prodView(){
   if(view.np)return editForm();
   const ps=Object.entries(S.products).filter(([,p])=>p.status!=='removed');
@@ -719,7 +721,7 @@ document.getElementById('ocrfile').addEventListener('change',e=>{const fs=[...(e
 const dlg=document.getElementById('dlg');
 function openAddStep(){
   const ps=Object.entries(S.products).filter(([,p])=>p.status!=='removed'&&p.status!=='ended');
-  dlg.innerHTML='<h3 style="margin:0 0 6px">'+(view.wmode==='jk'?'実家・風呂上がり':DJ[DK.indexOf(view.wday)]+'曜日の'+PJ[view.wmode])+'に追加</h3><div class="list-pick">'+
+  dlg.innerHTML='<h3 style="margin:0 0 6px">'+(view.wmode==='jk'&&rk('jk')==='all'?'風呂上がり':DJ[DK.indexOf(view.wday)]+'曜日の'+PJ[view.wmode])+'に追加</h3><div class="list-pick">'+
     (ps.length?CATS.map(c=>{const l=ps.filter(([,p])=>p.cat===c);return l.length?'<div class="label">'+esc(c)+'</div>'+l.map(([id,p])=>'<button data-act="pick" data-id="'+id+'">'+esc(p.name)+(p.status==='paused'?'（休止中）':'')+'</button>').join(''):''}).join(''):'<div class="sub">製品がまだありません。</div>')+
     '<div class="label">製品以外の手順</div><input type="text" id="free" placeholder="例：ぬるま湯で洗う"><div class="row"><button class="btn sm" data-act="pickfree">この手順を追加</button><button class="btn sm" data-act="pickwait">「よく乾かす（待ち時間）」を追加</button></div></div>'+
     '<div class="row"><button class="btn" data-act="dclose">閉じる</button></div>';
